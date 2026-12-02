@@ -3,13 +3,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchEntries, computeSnapshot, GAME_ID, GAME_TITLE } from './ranks.js';
+import { fetchEntries, computeSnapshot, GAME_ID, GAME_TITLE, VOTING_ENDS, STOP_AFTER } from './ranks.js';
 import { renderChart } from './chart.js';
 import { createMessage, editMessage, DiscordError } from './discord.js';
 import { hkDate, hkTime, hkTitleDate } from './time.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DATA = path.join(ROOT, 'data');
+const DATA = process.env.JAMWATCH_DATA_DIR || path.join(ROOT, 'data');
 const SNAPSHOTS = path.join(DATA, 'snapshots.jsonl');
 const STATE = path.join(DATA, 'state.json');
 const CHART = path.join(DATA, 'chart.png');
@@ -84,6 +84,11 @@ function buildEmbed(snap, base, now) {
 
 async function main() {
   const now = new Date();
+  if (now.getTime() >= STOP_AFTER) {
+    log(`voting ended ${new Date(VOTING_ENDS).toISOString()}; not fetching. ` +
+        'Disable the timer: sudo systemctl disable --now jamwatch.timer');
+    return 0;
+  }
   let data;
   try {
     data = await fetchEntries();
@@ -125,7 +130,9 @@ async function main() {
   if (state.date === today && state.message_id) {
     try {
       const msg = await editMessage(webhook, state.message_id, embed, png);
-      log(`edited message ${msg.id} (${msg.attachments?.length ?? 0} attachment(s))`);
+      // Discord omits embed-referenced files from msg.attachments, so anything listed there is stray.
+      const image = msg.embeds?.[0]?.image?.url?.split('?')[0].split('/').slice(-2).join('/');
+      log(`edited message ${msg.id} (image ${image}, ${msg.attachments?.length ?? 0} stray attachment(s))`);
       return 0;
     } catch (err) {
       if (!(err instanceof DiscordError && err.status === 404)) throw err;

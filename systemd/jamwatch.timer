@@ -1,8 +1,10 @@
 [Unit]
-Description=Run jamwatch hourly at :05
+Description=Run jamwatch hourly at :05 (plus once right after voting closes)
 
 [Timer]
 OnCalendar=*-*-* *:05:00
+# Voting closes 2027-01-01 21:37 UTC; capture final standings. Later runs exit without fetching.
+OnCalendar=2027-01-01 21:38:00 UTC
 Persistent=true
 AccuracySec=30s
 

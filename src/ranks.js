@@ -1,6 +1,10 @@
 export const JAM_URL = 'https://itch.io/jam/417834/entries.json';
 export const GAME_ID = 5481927; // Redshift Transit. Match on id, never title.
 export const GAME_TITLE = 'Redshift Transit';
+// From the jam page: "Voting will end on January 1, 2027, at 13:37 PST" (23:37 Helsinki).
+export const VOTING_ENDS = Date.parse('2027-01-01T21:37:00Z');
+// Runs are allowed until shortly after the deadline so the extra 23:38 timer run can record final standings.
+export const STOP_AFTER = VOTING_ENDS + 10 * 60e3;
 
 const USER_AGENT =
   'jamwatch/1.0 (hourly ranking tracker for one GitHub Game Off 2026 entry; Node fetch)';

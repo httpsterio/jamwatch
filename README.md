@@ -15,6 +15,11 @@ Every hour at :05 it:
 If the fetch fails or our game is missing from the list, it logs the problem and exits without
 writing anything or posting.
 
+**Voting ends Fri 1 Jan 2027, 23:37 Helsinki (21:37 UTC).** The timer has one extra run at 23:38 that
+records the final standings into that day's message. From 23:47 on, runs exit without fetching or posting;
+disable the timer at your leisure with `sudo systemctl disable --now jamwatch.timer`.
+The deadline is `VOTING_ENDS` in `src/ranks.js`.
+
 ## Setup
 
 Needs Node ≥ 21.7 (uses built-in `fetch` and `process.loadEnvFile`). `canvas` ships prebuilt

@@ -98,8 +98,9 @@ export async function renderChart(snapshots, now = new Date()) {
   let min = pts[0].t;
   let max = Math.max(now.getTime(), pts.at(-1).t);
   if (max - min < 2 * HOUR) min = max - 2 * HOUR; // keep a single point from collapsing the axis
-  const todayStart = hkMidnight(now);
   const ticks = buildTicks(min, max);
+  max += (max - min) * 0.02; // breathing room so the latest point isn't cut off at the edge
+  const todayStart = hkMidnight(now);
   const dense = pts.length > 48;
 
   const line = (label, key, color) => ({
@@ -111,7 +112,7 @@ export async function renderChart(snapshots, now = new Date()) {
     pointRadius: dense ? 0 : 2.5,
     pointHoverRadius: 0,
     tension: 0,
-    stepped: false,
+    clip: false, // let #1 points sit on the top edge without being halved
   });
 
   return canvas.renderToBuffer({
@@ -156,11 +157,11 @@ export async function renderChart(snapshots, now = new Date()) {
         },
         y: {
           reverse: true,
-          suggestedMin: 1,
-          grace: '5%',
+          min: 1,
+          suggestedMax: 5,
           grid: { color: COLORS.grid },
           title: { display: true, text: 'Rank', font: { size: 12 } },
-          ticks: { precision: 0, font: { size: 11 }, callback: (v) => (v >= 1 ? `#${v}` : '') },
+          ticks: { precision: 0, font: { size: 11 }, callback: (v) => `#${v}` },
         },
       },
     },

@@ -9,6 +9,11 @@
     "start": "node src/jamwatch.js --now",
     "dry-run": "node src/jamwatch.js --dry-run"
   },
+  "dependencies": {
+    "canvas": "^3.1.0",
+    "chart.js": "^4.4.0",
+    "chartjs-node-canvas": "^5.0.0"
+  },
   "engines": {
     "node": ">=21.7"
   }
