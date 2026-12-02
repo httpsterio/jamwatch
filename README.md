@@ -9,8 +9,10 @@ Every hour at :05 it:
 2. computes our **Most rated** rank (by `rating_count`) and **Karma** rank
    (`ln(1+coolness) - ln(1+rating_count)/ln(5)`), using competition rank (1 + number strictly better)
 3. appends a line to `data/snapshots.jsonl`
-4. renders `chart.png` (rank history for the whole jam, today shaded)
-5. posts a new Discord message on the first run of each Helsinki day, and edits that message on later runs
+4. renders a 2000×1250 "scoreboard card" PNG: header, three stat tiles with today's deltas, and the
+   rank-history chart for the whole jam (today shaded)
+5. posts that image (no text, no embed) as a new Discord message on the first run of each Helsinki day,
+   and edits that message on later runs, replacing the image
 
 If the fetch fails or our game is missing from the list, it logs the problem and exits without
 writing anything or posting.
@@ -23,13 +25,22 @@ The deadline is `VOTING_ENDS` in `src/ranks.js`.
 ## Setup
 
 Needs Node ≥ 21.7 (uses built-in `fetch` and `process.loadEnvFile`). `canvas` ships prebuilt
-binaries for Linux x64, and it uses the system's cairo/pango plus a font (DejaVu Sans):
+binaries for Linux x64.
 
 ```sh
-sudo apt install fonts-dejavu-core fontconfig   # already present on this server
 npm install
+scripts/fetch-fonts.sh  # only if assets/fonts/*.ttf are missing (they're committed)
 cp .env.example .env    # then paste the webhook URL
 ```
+
+### Fonts
+
+Baloo 2 and Figtree (SIL OFL 1.1, from google/fonts; licences in `assets/fonts/`). They are variable
+fonts, and node-canvas only renders their default weight, so `scripts/fetch-fonts.sh` downloads them
+and uses fontTools' instancer (in a throwaway venv) to make static Baloo 2 600/700 and Figtree 500,
+each renamed to its own family (`JW Baloo2 SemiBold`, `JW Baloo2 Bold`, `JW Figtree Medium`).
+`src/fonts.js` registers them before any canvas exists. Every run checks that each family actually
+renders with its own file and not a fallback, and logs `font problem: ...` if not (dry runs then exit 1).
 
 `.env`:
 
@@ -41,10 +52,19 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 
 ```sh
 node src/jamwatch.js --now       # one real run (the flag is optional)
-node src/jamwatch.js --dry-run   # everything except Discord; writes data/chart.png and prints the embed
+node src/jamwatch.js --dry-run   # everything except Discord; writes the card to data/chart.png
+node src/jamwatch.js --fake-history  # card from made-up multi-day data; no fetch, no writes, no posting
 ```
 
-A dry run still appends a snapshot, the same as a real run.
+To re-render a past day's message (e.g. after a style change), from that day's snapshots only:
+
+```sh
+node scripts/rerender-day.js 2026-12-02 <message_id> --dry-run   # writes data/rerender-2026-12-02.png
+node scripts/rerender-day.js 2026-12-02 <message_id>             # replaces that message's image
+```
+
+A dry run still appends a snapshot, the same as a real run. `--fake-history` touches nothing but
+`data/chart.png`.
 
 ## systemd (runs as user `sami`)
 
@@ -74,6 +94,6 @@ journalctl -u jamwatch.service --since today
 | --- | --- |
 | `data/snapshots.jsonl` | one JSON line per run: `ts, generated_on, total, rated_rank, karma_rank, rating_count, coolness, jam_median_ratings` |
 | `data/state.json` | `{ date, message_id }` of today's Discord message |
-| `data/chart.png` | last chart (dry runs only) |
+| `data/chart.png` | last card (dry runs only) |
 
 To reset the digest for today, for example to force a fresh message, delete `data/state.json`.
