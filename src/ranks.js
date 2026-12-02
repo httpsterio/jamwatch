@@ -56,3 +56,22 @@ export function computeSnapshot(data, fetchedAt) {
     jam_median_ratings: median(entries.map((e) => e.rating_count)),
   };
 }
+
+/**
+ * The entries that most need ratings, in itch's own karma order (the order its rating queue uses):
+ * authors who rate a lot but have few ratings come first. Excludes our game. Rating any game raises
+ * our karma by the same amount, so this picks where a rating helps most (and is likeliest returned).
+ */
+export function pickToRate(data, n = 5) {
+  return data.jam_games
+    .filter((e) => e.game?.id !== GAME_ID)
+    .sort((a, b) => karmaScore(b) - karmaScore(a) || a.rating_count - b.rating_count)
+    .slice(0, n)
+    .map((e) => ({
+      id: e.game.id,
+      title: e.game.title,
+      url: new URL(e.url, 'https://itch.io').href, // the entry's rating page
+      rating_count: e.rating_count,
+      coolness: e.coolness,
+    }));
+}

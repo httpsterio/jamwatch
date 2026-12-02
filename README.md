@@ -16,16 +16,20 @@ Every hour at :05 it:
      sparkline of today (00:00–24:00)
    - **Voting period** card (2000×1250): "Day N of 31" with a progress bar, changes since the first
      snapshot, and a rank chart on a fixed axis spanning the whole voting period (today shaded)
-5. edits the two Discord messages (image only, no text or embed):
+5. picks the 5 entries that most need ratings, in itch's own karma order (authors who rate a lot but
+   have few ratings first; our game excluded) and saves them to `data/to-rate.json`. Rating any game
+   raises our karma by the same amount, so this is about where a rating helps most.
+6. edits the three Discord messages:
 
    ```
-   [Today strip]          edited every hour; at midnight it just starts showing the new day
-   [Voting period card]   edited every hour, always below the strip
+   [Today strip]          image; at midnight it just starts showing the new day
+   [Voting period card]   image
+   Rate these next        text: 5 links to the games' rating pages, link previews off
    ```
 
    Past days aren't kept in the channel; render any of them locally with `scripts/render-day.js`.
-   If a message was deleted, it's reposted, keeping the strip above the card (deleting and reposting
-   the card if needed). State is saved after every step, so a run that fails halfway is finished by
+   If a message was deleted, it's reposted in its place: the messages after it are deleted and
+   reposted too, so the order always holds. State is saved after every step, so a run that fails halfway is finished by
    the next one. Lock the channel (`@everyone`: no Send Messages) so nobody else's messages land
    between them; the webhook doesn't need that permission.
 
@@ -67,7 +71,7 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 ```sh
 node src/jamwatch.js --now       # one real run (the flag is optional)
 node src/jamwatch.js --redraw    # no fetch: redraw both from data/snapshots.jsonl and update Discord (reposts if deleted)
-node src/jamwatch.js --dry-run   # everything except Discord; writes data/daily.png and data/overall.png
+node src/jamwatch.js --dry-run   # everything except Discord; writes data/daily.png, data/overall.png and data/rate.md
 node src/jamwatch.js --fake-history  # both cards from made-up data ~12 days into voting; no fetch, writes or posting
 ```
 
@@ -107,7 +111,8 @@ journalctl -u jamwatch.service --since today
 | path | what |
 | --- | --- |
 | `data/snapshots.jsonl` | one JSON line per run: `ts, generated_on, total, rated_rank, karma_rank, rating_count, coolness, jam_median_ratings` |
-| `data/state.json` | `{ daily_id, overall_id }`: the two Discord messages |
+| `data/state.json` | `{ daily_id, overall_id, rate_id }`: the three Discord messages |
+| `data/to-rate.json` | the latest "Rate these next" picks (used by `--redraw`) |
 | `data/daily.png`, `data/overall.png` | last images (dry runs only) |
 
 To post a fresh pair of messages, delete them in Discord (or delete `data/state.json`, which leaves the old ones behind) and run `--redraw`.

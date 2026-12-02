@@ -1,6 +1,6 @@
 // Made-up snapshot history for previewing the cards (--fake-history). Deterministic.
-// Pretends it is ~12.6 days into voting, with the bot started a day late (like the real one).
-import { VOTING_STARTS } from './ranks.js';
+// Covers the whole voting period (the bot starting a day late, like the real one) up to just before the end.
+import { VOTING_STARTS, VOTING_ENDS } from './ranks.js';
 
 const HOUR = 3600e3;
 
@@ -8,7 +8,7 @@ export function fakeHistory() {
   let seed = 7;
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const start = VOTING_STARTS + 25.5 * HOUR;
-  const end = VOTING_STARTS + 12.6 * 24 * HOUR;
+  const end = VOTING_ENDS - 0.6 * HOUR;
   const snapshots = [];
   let rated = 14, karma = 61, ratings = 2;
   for (let t = start; t <= end; t += HOUR) {

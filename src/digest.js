@@ -90,3 +90,20 @@ export function buildOverallCard(snapshots, now) {
     },
   };
 }
+
+const escapeMd = (s) => s.replace(/[\\[\]*_~`|]/g, (c) => `\\${c}`); // chars that change formatting inside link text
+
+/** The "Rate these next" message: plain Discord markdown, one line per game, links to rating pages. */
+export function buildRateText(toRate, updatedAt) {
+  if (!toRate?.games?.length) return '**Rate these next**\nNo list yet; it appears after the next successful fetch.';
+  const lines = toRate.games.map((g, i) => {
+    const r = g.rating_count === 1 ? '1 rating' : `${g.rating_count} ratings`;
+    return `${i + 1}. [${escapeMd(g.title)}](<${g.url}>) · ${r}`;
+  });
+  return [
+    '**Rate these next**',
+    'Every game you rate raises our karma. These need ratings most:',
+    ...lines,
+    `-# Updated ${hkTime(updatedAt)} · itch's own karma order: authors who rate a lot but have few ratings come first`,
+  ].join('\n');
+}
