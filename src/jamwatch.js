@@ -1,29 +1,29 @@
 #!/usr/bin/env node
-// One run: fetch jam entries, append a snapshot, render the daily and overall cards, update Discord.
-// Channel layout: one daily card per day (edited hourly, frozen after midnight), then the overall
-// (whole voting period) card, which is deleted and reposted each new day so it stays the last message.
+// One run: fetch jam entries, append a snapshot, render the daily strip and the overall card, update Discord.
+// Channel layout: exactly two messages, edited in place every hour: the daily strip ("Today"), then the
+// overall card ("Voting period"). At midnight the strip simply starts showing the new day. Past days
+// aren't kept in the channel; render any day locally with scripts/render-day.js.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkFonts } from './fonts.js'; // first: registers fonts before any canvas exists
-import { renderCard } from './card.js';
+import { renderCard, renderStrip } from './card.js';
 import { fetchEntries, computeSnapshot, GAME_ID, VOTING_ENDS, STOP_AFTER } from './ranks.js';
-import { readSnapshots, buildDailyCard, buildOverallCard } from './digest.js';
+import { readSnapshots, buildDailyStrip, buildOverallCard } from './digest.js';
 import { createMessage, editMessage, deleteMessage, DiscordError } from './discord.js';
-import { hkDate } from './time.js';
 import { fakeHistory } from './fake.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = process.env.JAMWATCH_DATA_DIR || path.join(ROOT, 'data');
 const SNAPSHOTS = path.join(DATA, 'snapshots.jsonl');
 const STATE = path.join(DATA, 'state.json');
-const DAILY_PNG = path.join(DATA, 'chart.png');
+const DAILY_PNG = path.join(DATA, 'daily.png');
 const OVERALL_PNG = path.join(DATA, 'overall.png');
 
 const USAGE = `usage: jamwatch.js [--now] [--redraw] [--dry-run] [--fake-history]
   --now           one normal run (the default)
-  --redraw        no fetch: redraw both cards from the stored snapshots and edit the current messages
-  --dry-run       fetch and record a snapshot, but write data/chart.png + data/overall.png instead of posting
+  --redraw        no fetch: redraw both from the stored snapshots and update Discord (reposts if deleted)
+  --dry-run       fetch and record a snapshot, but write data/daily.png + data/overall.png instead of posting
   --fake-history  render both cards from made-up data ~12 days into voting; no fetch, no writes, no posting`;
 const args = new Set(process.argv.slice(2));
 for (const a of args) {
@@ -93,8 +93,7 @@ async function main() {
     snapshots = readSnapshots(SNAPSHOTS);
   }
 
-  const today = hkDate(now);
-  const daily = renderCard(buildDailyCard(snapshots, now));
+  const daily = renderStrip(buildDailyStrip(snapshots, now));
   const overall = renderCard(buildOverallCard(snapshots, now));
 
   if (DRY_RUN) {
@@ -110,24 +109,8 @@ async function main() {
     console.error('DISCORD_WEBHOOK_URL is not set (see .env.example)');
     return 1;
   }
-  if (REDRAW) return redraw(webhook, today, daily, overall);
-  await publish(webhook, today, daily, overall);
+  await publish(webhook, daily, overall);
   return 0;
-}
-
-/** Edit the existing messages in place; never posts or deletes, so the channel order is untouched. */
-async function redraw(webhook, day, daily, overall) {
-  const state = readState();
-  let ok = true;
-  if (state.date === day && state.message_id) {
-    ok = (await tryEdit(webhook, state.message_id, daily, 'daily.png', 'daily card')) && ok;
-  } else {
-    console.warn(`no daily card recorded for ${day} (state is for ${state.date ?? 'nothing'}); skipped it`);
-    ok = false;
-  }
-  if (state.overall_id) ok = (await tryEdit(webhook, state.overall_id, overall, 'overall.png', 'overall card')) && ok;
-  else { console.warn('no overall card recorded; skipped it'); ok = false; }
-  return ok ? 0 : 1;
 }
 
 /** Edit a message's image; returns false if the message no longer exists. */
@@ -148,34 +131,36 @@ async function tryEdit(webhook, id, png, filename, what) {
 }
 
 /**
- * state.json: { date, message_id (today's daily card), overall_id }.
- * State is saved after every step, so a run that dies halfway is finished by the next one:
- * a missing daily card for today triggers the new-day sequence, a missing overall card is reposted.
+ * state.json: { daily_id, overall_id } (older versions called the daily one message_id).
+ * Normally both are edited in place. If one has been deleted, it's reposted so the order stays
+ * daily-then-overall: a missing overall card is just posted (it lands last); a missing daily strip
+ * means deleting the overall card too and posting both again. State is saved after every step.
  */
-async function publish(webhook, today, daily, overall) {
+async function publish(webhook, daily, overall) {
   const state = readState();
-  const sameDay = state.date === today && state.message_id;
+  const dailyId = state.daily_id ?? state.message_id;
+  const save = (s) => writeState({ daily_id: s.daily_id ?? null, overall_id: s.overall_id ?? null });
 
-  if (sameDay && (await tryEdit(webhook, state.message_id, daily, 'daily.png', 'daily card'))) {
+  const dailyOk = dailyId ? await tryEdit(webhook, dailyId, daily, 'daily.png', 'daily strip') : false;
+  if (dailyOk) {
+    save({ daily_id: dailyId, overall_id: state.overall_id });
     if (state.overall_id && (await tryEdit(webhook, state.overall_id, overall, 'overall.png', 'overall card'))) return;
-    // Overall card missing (first run after upgrade, or deleted): post it; it lands last.
-    const msg = await createMessage(webhook, overall, 'overall.png');
-    writeState({ ...state, overall_id: msg.id });
-    log(`posted overall card ${msg.id}`);
+    const o = await createMessage(webhook, overall, 'overall.png');
+    save({ daily_id: dailyId, overall_id: o.id });
+    log(`posted overall card ${o.id}`);
     return;
   }
 
-  // New day (or today's daily card vanished): move the overall card below a fresh daily card.
   if (state.overall_id) {
     const deleted = await deleteMessage(webhook, state.overall_id);
-    log(deleted ? `deleted overall card ${state.overall_id}` : `overall card ${state.overall_id} was already gone`);
-    writeState({ ...state, overall_id: null });
+    log(deleted ? `deleted overall card ${state.overall_id} to repost it below the strip` : `overall card ${state.overall_id} was already gone`);
   }
+  save({});
   const d = await createMessage(webhook, daily, 'daily.png');
-  writeState({ date: today, message_id: d.id, overall_id: null });
-  log(`posted daily card ${d.id} for ${today}`);
+  save({ daily_id: d.id });
+  log(`posted daily strip ${d.id}`);
   const o = await createMessage(webhook, overall, 'overall.png');
-  writeState({ date: today, message_id: d.id, overall_id: o.id });
+  save({ daily_id: d.id, overall_id: o.id });
   log(`posted overall card ${o.id}`);
 }
 

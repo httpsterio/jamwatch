@@ -119,9 +119,10 @@ const endLabels = {
  *   band:  [from, to] ms to shade (today), or null
  *   resolution: ms; keep only the latest point per bucket of this size (smooths long ranges), or null
  *   area: true to shade flat, translucent area under each line (toward worse ranks)
+ *   mini: true for a sparkline: no axes, gridlines or labels; thinner lines
  * }
  */
-export function renderChart({ snapshots, range = null, band = null, resolution = null, area = false }, width, height, scale = 2) {
+export function renderChart({ snapshots, range = null, band = null, resolution = null, area = false, mini = false }, width, height, scale = 2) {
   let pts = collapse(snapshots.map((s) => ({ t: Date.parse(s.ts), rated: s.rated_rank, karma: s.karma_rank })));
   let min, max;
   if (range) {
@@ -149,10 +150,10 @@ export function renderChart({ snapshots, range = null, band = null, resolution =
     borderColor: color,
     backgroundColor: area ? `${color}14` : color, // area fill: #RRGGBB + alpha 0x14 (~8%)
     pointBackgroundColor: color, // end dots stay solid
-    borderWidth: 3,
+    borderWidth: mini ? 2.5 : 3,
     tension: 0.3,
     fill: area ? 'start' : false, // toward the bottom of the reversed y axis (the worst rank shown)
-    pointRadius: pts.map((_, i) => (i === last ? 5 : 0)),
+    pointRadius: pts.map((_, i) => (i === last ? (mini ? 3.5 : 5) : 0)),
     pointBorderWidth: 0,
     clip: { left: 0, right: 8, top: 8, bottom: 8 }, // let edge dots show whole; never draw left of the axis
   });
@@ -167,7 +168,7 @@ export function renderChart({ snapshots, range = null, band = null, resolution =
       responsive: false,
       devicePixelRatio: scale,
       events: [],
-      layout: { padding: { top: 10, right: 52, bottom: 0, left: 4 } }, // right: room for "#N" labels
+      layout: { padding: mini ? 6 : { top: 10, right: 52, bottom: 0, left: 4 } }, // right: room for "#N" labels
       plugins: {
         legend: { display: false },
         tooltip: { enabled: false },
@@ -176,6 +177,7 @@ export function renderChart({ snapshots, range = null, band = null, resolution =
       },
       scales: {
         x: {
+          display: !mini,
           type: 'linear', min, max, offset: false,
           grid: { display: false },
           border: { display: false },
@@ -183,6 +185,7 @@ export function renderChart({ snapshots, range = null, band = null, resolution =
           ticks: { autoSkip: false, maxRotation: 0, font: tickFont, color: PALETTE.text65, padding: 8, callback: xt.label },
         },
         y: {
+          display: !mini,
           reverse: true, min: yMin, max: yMax,
           grid: { color: PALETTE.grid, lineWidth: 1, drawTicks: false },
           border: { display: false },
@@ -191,7 +194,7 @@ export function renderChart({ snapshots, range = null, band = null, resolution =
         },
       },
     },
-    plugins: [todayBand, endLabels],
+    plugins: mini ? [todayBand] : [todayBand, endLabels],
   });
   // Drawing happened synchronously (animation off). Don't call chart.destroy(): it clears the canvas.
   void chart;

@@ -175,3 +175,67 @@ export function renderCard(card) {
 
   return canvas.toBuffer('image/png');
 }
+
+export const STRIP_W = 1000;
+export const STRIP_H = 180;
+
+/**
+ * The daily card as a compact strip: title block, three small stat tiles and a sparkline, one row.
+ * strip: {
+ *   title, subtitle, updated,
+ *   tiles: [{ label, value, color, delta }] x3 (as in renderCard),
+ *   spark: { snapshots, range } (see renderChart; drawn in mini mode)
+ * }
+ */
+export function renderStrip(strip) {
+  const canvas = createCanvas(STRIP_W * SCALE, STRIP_H * SCALE);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(SCALE, SCALE);
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, STRIP_W, STRIP_H);
+
+  const pad = 20;
+  const gap = 12;
+  const top = pad;
+  const h = STRIP_H - 2 * pad;
+  const theme = THEMES.daily;
+
+  // Title block (no panel): what this is, which day, when updated.
+  ctx.font = font(FONT.display, 34);
+  ctx.fillStyle = C.text;
+  ctx.fillText(strip.title, pad, top + 34);
+  ctx.font = font(FONT.displaySemi, 22);
+  ctx.fillStyle = C.text65;
+  ctx.fillText(strip.subtitle, pad, top + 64);
+  ctx.font = font(FONT.ui, 13);
+  ctx.fillStyle = C.text40;
+  ctx.fillText(`Updated ${strip.updated}`, pad, top + h - 4);
+
+  // Three stat tiles.
+  const titleW = 190;
+  const tileW = 150;
+  let x = pad + titleW + gap;
+  for (const t of strip.tiles) {
+    panel(ctx, x, top, tileW, h, theme);
+    const ix = x + 16;
+    ctx.font = font(FONT.ui, 11);
+    ctx.fillStyle = C.text65;
+    spaced(ctx, t.label.toUpperCase(), ix, top + 26, 1.3);
+    ctx.font = font(FONT.display, 44);
+    ctx.fillStyle = t.color;
+    tabular(ctx, t.value, ix - 2, top + 80);
+    delta(ctx, t.delta, ix, top + h - 18);
+    x += tileW + gap;
+  }
+
+  // Sparkline panel takes the rest of the row.
+  const sw = STRIP_W - pad - x;
+  panel(ctx, x, top, sw, h, theme);
+  const inset = 12;
+  const spark = renderChart({ ...strip.spark, mini: true }, sw - 2 * inset, h - 2 * inset, SCALE);
+  ctx.drawImage(spark, x + inset, top + inset, sw - 2 * inset, h - 2 * inset);
+
+  return canvas.toBuffer('image/png');
+}

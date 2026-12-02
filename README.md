@@ -1,8 +1,9 @@
 # jamwatch
 
 Tracks one entry's ranking in an itch.io game jam (set up for GitHub Game Off 2026) and keeps a
-daily digest message up to date on Discord. The game, jam and deadline are constants in `src/ranks.js`
-(`GAME_ID`, `GAME_TITLE`, `JAM_URL`, `VOTING_ENDS`); the day boundary is `TZ` in `src/time.js`.
+pair of digest images up to date on Discord. The game, jam and voting window are constants in
+`src/ranks.js` (`GAME_ID`, `JAM_URL`, `VOTING_STARTS`, `VOTING_ENDS`); the day boundary is `TZ` in
+`src/time.js`.
 
 Every hour at :05 it:
 
@@ -10,30 +11,29 @@ Every hour at :05 it:
 2. computes the entry's **Most rated** rank (by `rating_count`) and **Karma** rank
    (`ln(1+coolness) - ln(1+rating_count)/ln(5)`), using competition rank (1 + number strictly better)
 3. appends a line to `data/snapshots.jsonl`
-4. renders two 2000×1250 "scoreboard card" PNGs:
-   - **daily**: today's values and changes since midnight, chart of today only (00:00–24:00)
-   - **overall**: changes since the first snapshot, chart on a fixed axis spanning the whole voting
-     period (today shaded), so it fills in day by day
-5. updates Discord (image-only messages, no text or embed):
+4. renders two PNGs (at 2× scale):
+   - **Today** strip (2000×360): current ranks and ratings with changes since midnight, and a
+     sparkline of today (00:00–24:00)
+   - **Voting period** card (2000×1250): "Day N of 31" with a progress bar, changes since the first
+     snapshot, and a rank chart on a fixed axis spanning the whole voting period (today shaded)
+5. edits the two Discord messages (image only, no text or embed):
 
    ```
-   Wed 2 Dec  [daily]     frozen after its day ends
-   Thu 3 Dec  [daily]     frozen
-   Fri 4 Dec  [daily]     edited every hour
-              [overall]   edited every hour, always the last message
+   [Today strip]          edited every hour; at midnight it just starts showing the new day
+   [Voting period card]   edited every hour, always below the strip
    ```
 
-   On the first run of each local day the overall card is deleted, the new daily card is posted, and a
-   fresh overall card is posted below it. Messages can't be reordered, so this keeps the overall card
-   last. State is saved after every step; if a run fails halfway, the next run finishes the job.
-   Lock the channel (`@everyone`: no Send Messages) so nobody else's messages land below it; the
-   webhook doesn't need that permission.
+   Past days aren't kept in the channel; render any of them locally with `scripts/render-day.js`.
+   If a message was deleted, it's reposted, keeping the strip above the card (deleting and reposting
+   the card if needed). State is saved after every step, so a run that fails halfway is finished by
+   the next one. Lock the channel (`@everyone`: no Send Messages) so nobody else's messages land
+   between them; the webhook doesn't need that permission.
 
 If the fetch fails or the game is missing from the list, it logs the problem and exits without
 writing anything or posting.
 
 **Voting ends 2027-01-01 21:37 UTC.** The timer has one extra run a minute later that records the
-final standings into that day's message. From ten minutes after the deadline, runs exit without fetching
+final standings. From ten minutes after the deadline, runs exit without fetching
 or posting; disable the timer at your leisure with `sudo systemctl disable --now jamwatch.timer`.
 
 ## Setup
@@ -66,16 +66,15 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 
 ```sh
 node src/jamwatch.js --now       # one real run (the flag is optional)
-node src/jamwatch.js --redraw    # no fetch: redraw both current cards from data/snapshots.jsonl (e.g. after a style change)
-node src/jamwatch.js --dry-run   # everything except Discord; writes data/chart.png and data/overall.png
+node src/jamwatch.js --redraw    # no fetch: redraw both from data/snapshots.jsonl and update Discord (reposts if deleted)
+node src/jamwatch.js --dry-run   # everything except Discord; writes data/daily.png and data/overall.png
 node src/jamwatch.js --fake-history  # both cards from made-up data ~12 days into voting; no fetch, writes or posting
 ```
 
-To re-render a past day's daily card (e.g. after a style change), from that day's snapshots only:
+To look at any day (e.g. one that's already gone from the channel), from stored snapshots only:
 
 ```sh
-node scripts/rerender-day.js <YYYY-MM-DD> <message_id> --dry-run   # writes data/rerender-<date>.png
-node scripts/rerender-day.js <YYYY-MM-DD> <message_id>             # replaces that message's image
+node scripts/render-day.js 2026-12-02   # writes data/day-2026-12-02.png and data/overall-2026-12-02.png
 ```
 
 A dry run still appends a snapshot, the same as a real run. `--fake-history` touches nothing but the
@@ -108,7 +107,7 @@ journalctl -u jamwatch.service --since today
 | path | what |
 | --- | --- |
 | `data/snapshots.jsonl` | one JSON line per run: `ts, generated_on, total, rated_rank, karma_rank, rating_count, coolness, jam_median_ratings` |
-| `data/state.json` | `{ date, message_id, overall_id }`: today's daily card and the current overall card |
-| `data/chart.png`, `data/overall.png` | last cards (dry runs only) |
+| `data/state.json` | `{ daily_id, overall_id }`: the two Discord messages |
+| `data/daily.png`, `data/overall.png` | last images (dry runs only) |
 
-To start today's pair of messages afresh, delete `data/state.json` (the old ones stay in the channel).
+To post a fresh pair of messages, delete them in Discord (or delete `data/state.json`, which leaves the old ones behind) and run `--redraw`.

@@ -1,6 +1,6 @@
 // Shared between the hourly run and one-off scripts: snapshot loading and card data.
 import fs from 'node:fs';
-import { GAME_TITLE, VOTING_STARTS, VOTING_ENDS } from './ranks.js';
+import { VOTING_STARTS, VOTING_ENDS } from './ranks.js';
 import { hkDate, hkTime, hkTitleDate, hkShortDate, hkMidnight, hkNextMidnight } from './time.js';
 
 export function readSnapshots(file) {
@@ -20,16 +20,18 @@ export function dayBaseline(snapshots, day) {
   return before ?? snapshots.find((s) => hkDate(new Date(s.ts)) === day);
 }
 
+const withSuffix = (text, suffix) => (suffix ? `${text} ${suffix}` : text);
+
 function rankDelta(now, start, suffix) {
   const d = start - now; // lower rank number = better
-  if (d === 0) return { kind: 'same', text: `= ${suffix}` };
-  return d > 0 ? { kind: 'up', text: `${d} ${suffix}` } : { kind: 'down', text: `${-d} ${suffix}` };
+  if (d === 0) return { kind: 'same', text: withSuffix('=', suffix) };
+  return d > 0 ? { kind: 'up', text: withSuffix(`${d}`, suffix) } : { kind: 'down', text: withSuffix(`${-d}`, suffix) };
 }
 
 function countDelta(now, start, suffix) {
   const d = now - start;
-  if (d === 0) return { kind: 'same', text: `= ${suffix}` };
-  return d > 0 ? { kind: 'plus', text: `+${d} ${suffix}` } : { kind: 'minus', text: `−${-d} ${suffix}` };
+  if (d === 0) return { kind: 'same', text: withSuffix('=', suffix) };
+  return d > 0 ? { kind: 'plus', text: withSuffix(`+${d}`, suffix) } : { kind: 'minus', text: withSuffix(`−${-d}`, suffix) };
 }
 
 function tiles(snap, base, suffix) {
@@ -41,26 +43,22 @@ function tiles(snap, base, suffix) {
 }
 
 /**
- * The day's card: deltas since the day started, chart of that Helsinki day only (00:00-24:00).
+ * The daily strip: today's values with changes since midnight, sparkline of today (00:00-24:00).
  * `snapshots` is the full history up to `now`; `now` is the time of the latest snapshot shown.
  */
-export function buildDailyCard(snapshots, now) {
+export function buildDailyStrip(snapshots, now) {
   const day = hkDate(now);
   const snap = snapshots.at(-1);
   const base = dayBaseline(snapshots, day) ?? snap;
   const start = hkMidnight(now);
   return {
-    variant: 'daily',
-    progress: null,
-    title: GAME_TITLE,
+    title: 'Today',
     subtitle: hkTitleDate(now),
     updated: hkTime(now),
-    total: snap.total,
-    tiles: tiles(snap, base, 'today'),
-    chart: {
+    tiles: tiles(snap, base, ''),
+    spark: {
       snapshots: snapshots.filter((s) => hkDate(new Date(s.ts)) === day),
       range: [start, hkNextMidnight(start)],
-      band: null,
     },
   };
 }
@@ -78,7 +76,7 @@ export function buildOverallCard(snapshots, now) {
   return {
     variant: 'overall',
     progress: (now - VOTING_STARTS) / (VOTING_ENDS - VOTING_STARTS),
-    title: GAME_TITLE,
+    title: 'Voting period',
     subtitle: `Day ${day} of ${days}`,
     updated: `${hkTitleDate(now)}, ${hkTime(now)}`,
     total: snap.total,
