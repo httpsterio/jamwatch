@@ -1,0 +1,15 @@
+{
+  "name": "jamwatch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tracks Redshift Transit's ranking in GitHub Game Off 2026 and posts a daily Discord digest",
+  "type": "module",
+  "main": "src/jamwatch.js",
+  "scripts": {
+    "start": "node src/jamwatch.js --now",
+    "dry-run": "node src/jamwatch.js --dry-run"
+  },
+  "engines": {
+    "node": ">=21.7"
+  }
+}

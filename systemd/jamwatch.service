@@ -1,0 +1,15 @@
+[Unit]
+Description=jamwatch: snapshot Game Off ranking and update Discord digest
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=sami
+Group=sami
+WorkingDirectory=/opt/game-off-bot
+# fnm's "default" alias; adjust if node lives elsewhere (`readlink -f $(which node)`).
+ExecStart=/home/sami/.local/share/fnm/aliases/default/bin/node src/jamwatch.js --now
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+PrivateTmp=yes
