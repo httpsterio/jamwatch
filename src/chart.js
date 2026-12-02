@@ -118,9 +118,10 @@ const endLabels = {
  *   range: [min, max] ms for a fixed x axis, or null to fit the data
  *   band:  [from, to] ms to shade (today), or null
  *   resolution: ms; keep only the latest point per bucket of this size (smooths long ranges), or null
+ *   area: true to shade flat, translucent area under each line (toward worse ranks)
  * }
  */
-export function renderChart({ snapshots, range = null, band = null, resolution = null }, width, height, scale = 2) {
+export function renderChart({ snapshots, range = null, band = null, resolution = null, area = false }, width, height, scale = 2) {
   let pts = collapse(snapshots.map((s) => ({ t: Date.parse(s.ts), rated: s.rated_rank, karma: s.karma_rank })));
   let min, max;
   if (range) {
@@ -146,10 +147,11 @@ export function renderChart({ snapshots, range = null, band = null, resolution =
   const line = (key, color) => ({
     data: pts.map((p) => ({ x: p.t, y: p[key] })),
     borderColor: color,
-    backgroundColor: color,
+    backgroundColor: area ? `${color}14` : color, // area fill: #RRGGBB + alpha 0x14 (~8%)
+    pointBackgroundColor: color, // end dots stay solid
     borderWidth: 3,
     tension: 0.3,
-    fill: false,
+    fill: area ? 'start' : false, // toward the bottom of the reversed y axis (the worst rank shown)
     pointRadius: pts.map((_, i) => (i === last ? 5 : 0)),
     pointBorderWidth: 0,
     clip: { left: 0, right: 8, top: 8, bottom: 8 }, // let edge dots show whole; never draw left of the axis
@@ -166,7 +168,12 @@ export function renderChart({ snapshots, range = null, band = null, resolution =
       devicePixelRatio: scale,
       events: [],
       layout: { padding: { top: 10, right: 52, bottom: 0, left: 4 } }, // right: room for "#N" labels
-      plugins: { legend: { display: false }, tooltip: { enabled: false }, todayBand: { band } },
+      plugins: {
+        legend: { display: false },
+        tooltip: { enabled: false },
+        todayBand: { band },
+        filler: { drawTime: 'beforeDatasetsDraw' }, // all fills under all lines
+      },
       scales: {
         x: {
           type: 'linear', min, max, offset: false,

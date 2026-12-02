@@ -20,18 +20,20 @@ const STATE = path.join(DATA, 'state.json');
 const DAILY_PNG = path.join(DATA, 'chart.png');
 const OVERALL_PNG = path.join(DATA, 'overall.png');
 
-const USAGE = `usage: jamwatch.js [--now] [--dry-run] [--fake-history]
+const USAGE = `usage: jamwatch.js [--now] [--redraw] [--dry-run] [--fake-history]
   --now           one normal run (the default)
+  --redraw        no fetch: redraw both cards from the stored snapshots and edit the current messages
   --dry-run       fetch and record a snapshot, but write data/chart.png + data/overall.png instead of posting
   --fake-history  render both cards from made-up data ~12 days into voting; no fetch, no writes, no posting`;
 const args = new Set(process.argv.slice(2));
 for (const a of args) {
-  if (!['--dry-run', '--now', '--fake-history'].includes(a)) {
+  if (!['--dry-run', '--now', '--redraw', '--fake-history'].includes(a)) {
     console.error(`unknown argument: ${a}\n${USAGE}`);
     process.exit(2);
   }
 }
 const FAKE = args.has('--fake-history');
+const REDRAW = args.has('--redraw');
 const DRY_RUN = args.has('--dry-run') || FAKE;
 
 const log = (...m) => console.log(...m);
@@ -57,6 +59,15 @@ async function main() {
     ({ snapshots, now } = fakeHistory());
     snap = snapshots.at(-1);
     log(`fake history: ${snapshots.length} made-up snapshots up to ${now.toISOString()}, nothing fetched or written`);
+  } else if (REDRAW) {
+    snapshots = readSnapshots(SNAPSHOTS);
+    if (!snapshots.length) {
+      console.error(`no snapshots in ${SNAPSHOTS}`);
+      return 1;
+    }
+    snap = snapshots.at(-1);
+    now = new Date(snap.ts); // the cards show the data as of the latest stored snapshot
+    log(`redraw: ${snapshots.length} stored snapshots, latest ${snap.ts}; nothing fetched`);
   } else {
     if (now.getTime() >= STOP_AFTER) {
       log(`voting ended ${new Date(VOTING_ENDS).toISOString()}; not fetching. ` +
@@ -99,8 +110,24 @@ async function main() {
     console.error('DISCORD_WEBHOOK_URL is not set (see .env.example)');
     return 1;
   }
+  if (REDRAW) return redraw(webhook, today, daily, overall);
   await publish(webhook, today, daily, overall);
   return 0;
+}
+
+/** Edit the existing messages in place; never posts or deletes, so the channel order is untouched. */
+async function redraw(webhook, day, daily, overall) {
+  const state = readState();
+  let ok = true;
+  if (state.date === day && state.message_id) {
+    ok = (await tryEdit(webhook, state.message_id, daily, 'daily.png', 'daily card')) && ok;
+  } else {
+    console.warn(`no daily card recorded for ${day} (state is for ${state.date ?? 'nothing'}); skipped it`);
+    ok = false;
+  }
+  if (state.overall_id) ok = (await tryEdit(webhook, state.overall_id, overall, 'overall.png', 'overall card')) && ok;
+  else { console.warn('no overall card recorded; skipped it'); ok = false; }
+  return ok ? 0 : 1;
 }
 
 /** Edit a message's image; returns false if the message no longer exists. */

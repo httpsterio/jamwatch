@@ -66,6 +66,7 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 
 ```sh
 node src/jamwatch.js --now       # one real run (the flag is optional)
+node src/jamwatch.js --redraw    # no fetch: redraw both current cards from data/snapshots.jsonl (e.g. after a style change)
 node src/jamwatch.js --dry-run   # everything except Discord; writes data/chart.png and data/overall.png
 node src/jamwatch.js --fake-history  # both cards from made-up data ~12 days into voting; no fetch, writes or posting
 ```

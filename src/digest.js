@@ -50,6 +50,8 @@ export function buildDailyCard(snapshots, now) {
   const base = dayBaseline(snapshots, day) ?? snap;
   const start = hkMidnight(now);
   return {
+    variant: 'daily',
+    progress: null,
     title: GAME_TITLE,
     subtitle: hkTitleDate(now),
     updated: hkTime(now),
@@ -68,11 +70,16 @@ export function buildDailyCard(snapshots, now) {
  * with today shaded.
  */
 export function buildOverallCard(snapshots, now) {
+  const DAY = 24 * 3600e3;
+  const days = Math.round((VOTING_ENDS - VOTING_STARTS) / DAY);
+  const day = Math.min(days, Math.max(1, Math.floor((now - VOTING_STARTS) / DAY) + 1));
   const snap = snapshots.at(-1);
   const first = snapshots[0];
   return {
+    variant: 'overall',
+    progress: (now - VOTING_STARTS) / (VOTING_ENDS - VOTING_STARTS),
     title: GAME_TITLE,
-    subtitle: `Voting · ${hkShortDate(new Date(VOTING_STARTS))} – ${hkShortDate(new Date(VOTING_ENDS))}`,
+    subtitle: `Day ${day} of ${days}`,
     updated: `${hkTitleDate(now)}, ${hkTime(now)}`,
     total: snap.total,
     tiles: tiles(snap, first, `since ${hkShortDate(new Date(first.ts))}`),
@@ -81,6 +88,7 @@ export function buildOverallCard(snapshots, now) {
       range: [VOTING_STARTS, VOTING_ENDS],
       band: [hkMidnight(now), now.getTime()],
       resolution: 3 * 3600e3,
+      area: true,
     },
   };
 }

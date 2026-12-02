@@ -31,12 +31,18 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function panel(ctx, x, y, w, h) {
+// Panel colours: daily cards use the cool base, the overall card a warmer purple so the two read apart.
+export const THEMES = {
+  daily: { panel: '#1F1A47', border: '#3A365D' },
+  overall: { panel: '#2A1F4F', border: '#46386B' },
+};
+
+function panel(ctx, x, y, w, h, theme) {
   roundRect(ctx, x, y, w, h, 12);
-  ctx.fillStyle = C.panel;
+  ctx.fillStyle = theme.panel;
   ctx.fill();
   roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 11.5);
-  ctx.strokeStyle = C.border;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.stroke();
 }
@@ -88,6 +94,7 @@ function delta(ctx, d, x, y) {
 
 /**
  * card: {
+ *   variant: 'daily' | 'overall' (panel colours), progress: 0..1 for the overall card's bar, or null,
  *   title, subtitle (header right), updated, total,
  *   tiles: [{ label, value, color, delta: { kind: 'up'|'down'|'plus'|'minus'|'same', text } }] x3,
  *   chart: { snapshots, range, band } (see renderChart)
@@ -112,6 +119,20 @@ export function renderCard(card) {
   ctx.fillStyle = C.text65;
   ctx.textAlign = 'right';
   ctx.fillText(card.subtitle, CARD_W - P, headerBase);
+  const theme = THEMES[card.variant ?? 'daily'];
+
+  // Overall card: thin voting-progress bar under the header.
+  if (card.progress != null) {
+    const y = headerBase + 13;
+    const w = CARD_W - 2 * P;
+    roundRect(ctx, P, y, w, 4, 2);
+    ctx.fillStyle = theme.border;
+    ctx.fill();
+    const fw = Math.max(4, w * Math.min(1, Math.max(0, card.progress)));
+    roundRect(ctx, P, y, fw, 4, 2);
+    ctx.fillStyle = C.text65;
+    ctx.fill();
+  }
   ctx.textAlign = 'left';
 
   // 2. Stat tiles
@@ -120,7 +141,7 @@ export function renderCard(card) {
   const tileW = (CARD_W - 2 * P - 2 * GAP) / 3;
   card.tiles.forEach((t, i) => {
     const x = P + i * (tileW + GAP);
-    panel(ctx, x, tileTop, tileW, tileH);
+    panel(ctx, x, tileTop, tileW, tileH, theme);
     const ix = x + 20;
     ctx.font = font(FONT.ui, 12);
     ctx.fillStyle = C.text65;
@@ -145,7 +166,7 @@ export function renderCard(card) {
   const chartBottom = footerBase - 13 - 12;
   const cw = CARD_W - 2 * P;
   const ch = chartBottom - chartTop;
-  panel(ctx, P, chartTop, cw, ch);
+  panel(ctx, P, chartTop, cw, ch, theme);
   const inset = { l: 14, r: 14, t: 14, b: 10 };
   const iw = cw - inset.l - inset.r;
   const ih = ch - inset.t - inset.b;
