@@ -10,10 +10,24 @@ Every hour at :05 it:
 2. computes the entry's **Most rated** rank (by `rating_count`) and **Karma** rank
    (`ln(1+coolness) - ln(1+rating_count)/ln(5)`), using competition rank (1 + number strictly better)
 3. appends a line to `data/snapshots.jsonl`
-4. renders a 2000×1250 "scoreboard card" PNG: header, three stat tiles with today's deltas, and the
-   rank-history chart for the whole jam (today shaded)
-5. posts that image (no text, no embed) as a new Discord message on the first run of each local day,
-   and edits that message on later runs, replacing the image
+4. renders two 2000×1250 "scoreboard card" PNGs:
+   - **daily**: today's values and changes since midnight, chart of today only (00:00–24:00)
+   - **overall**: changes since the first snapshot, chart on a fixed axis spanning the whole voting
+     period (today shaded), so it fills in day by day
+5. updates Discord (image-only messages, no text or embed):
+
+   ```
+   Wed 2 Dec  [daily]     frozen after its day ends
+   Thu 3 Dec  [daily]     frozen
+   Fri 4 Dec  [daily]     edited every hour
+              [overall]   edited every hour, always the last message
+   ```
+
+   On the first run of each local day the overall card is deleted, the new daily card is posted, and a
+   fresh overall card is posted below it. Messages can't be reordered, so this keeps the overall card
+   last. State is saved after every step; if a run fails halfway, the next run finishes the job.
+   Lock the channel (`@everyone`: no Send Messages) so nobody else's messages land below it; the
+   webhook doesn't need that permission.
 
 If the fetch fails or the game is missing from the list, it logs the problem and exits without
 writing anything or posting.
@@ -52,19 +66,19 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 
 ```sh
 node src/jamwatch.js --now       # one real run (the flag is optional)
-node src/jamwatch.js --dry-run   # everything except Discord; writes the card to data/chart.png
-node src/jamwatch.js --fake-history  # card from made-up multi-day data; no fetch, no writes, no posting
+node src/jamwatch.js --dry-run   # everything except Discord; writes data/chart.png and data/overall.png
+node src/jamwatch.js --fake-history  # both cards from made-up data ~12 days into voting; no fetch, writes or posting
 ```
 
-To re-render a past day's message (e.g. after a style change), from that day's snapshots only:
+To re-render a past day's daily card (e.g. after a style change), from that day's snapshots only:
 
 ```sh
 node scripts/rerender-day.js <YYYY-MM-DD> <message_id> --dry-run   # writes data/rerender-<date>.png
 node scripts/rerender-day.js <YYYY-MM-DD> <message_id>             # replaces that message's image
 ```
 
-A dry run still appends a snapshot, the same as a real run. `--fake-history` touches nothing but
-`data/chart.png`.
+A dry run still appends a snapshot, the same as a real run. `--fake-history` touches nothing but the
+two PNGs.
 
 ## systemd
 
@@ -93,7 +107,7 @@ journalctl -u jamwatch.service --since today
 | path | what |
 | --- | --- |
 | `data/snapshots.jsonl` | one JSON line per run: `ts, generated_on, total, rated_rank, karma_rank, rating_count, coolness, jam_median_ratings` |
-| `data/state.json` | `{ date, message_id }` of today's Discord message |
-| `data/chart.png` | last card (dry runs only) |
+| `data/state.json` | `{ date, message_id, overall_id }`: today's daily card and the current overall card |
+| `data/chart.png`, `data/overall.png` | last cards (dry runs only) |
 
-To reset the digest for today, for example to force a fresh message, delete `data/state.json`.
+To start today's pair of messages afresh, delete `data/state.json` (the old ones stay in the channel).

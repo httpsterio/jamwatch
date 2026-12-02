@@ -88,9 +88,9 @@ function delta(ctx, d, x, y) {
 
 /**
  * card: {
- *   title, date, updated, total,
+ *   title, subtitle (header right), updated, total,
  *   tiles: [{ label, value, color, delta: { kind: 'up'|'down'|'plus'|'minus'|'same', text } }] x3,
- *   snapshots, now
+ *   chart: { snapshots, range, band } (see renderChart)
  * }
  */
 export function renderCard(card) {
@@ -111,7 +111,7 @@ export function renderCard(card) {
   ctx.font = font(FONT.displaySemi, 26);
   ctx.fillStyle = C.text65;
   ctx.textAlign = 'right';
-  ctx.fillText(card.date, CARD_W - P, headerBase);
+  ctx.fillText(card.subtitle, CARD_W - P, headerBase);
   ctx.textAlign = 'left';
 
   // 2. Stat tiles
@@ -149,7 +149,7 @@ export function renderCard(card) {
   const inset = { l: 14, r: 14, t: 14, b: 10 };
   const iw = cw - inset.l - inset.r;
   const ih = ch - inset.t - inset.b;
-  const chart = renderChart(card.snapshots, card.now, iw, ih, SCALE);
+  const chart = renderChart(card.chart, iw, ih, SCALE);
   ctx.drawImage(chart, P + inset.l, chartTop + inset.t, iw, ih);
 
   return canvas.toBuffer('image/png');

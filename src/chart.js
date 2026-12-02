@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import { Chart } from 'chart.js/auto';
 import { FONT } from './fonts.js';
-import { hkMidnight, hkNextMidnight, hkShortDate, hkTime } from './time.js';
+import { hkNextMidnight, hkShortDate, hkTime } from './time.js';
 
 const require = createRequire(import.meta.url);
 const { createCanvas } = require('canvas');
@@ -35,10 +35,10 @@ export function collapse(points) {
   return out;
 }
 
-/** X ticks in Helsinki time: hours for spans under a day, midnights (dates) otherwise. */
+/** X ticks in Helsinki time: clock times for spans up to a day, midnights (dates) for longer ones. */
 function xTicks(min, max) {
   const span = max - min;
-  if (span >= 24 * HOUR) {
+  if (span > 26 * HOUR) { // a calendar day is 23-25 h around DST switches
     const days = [];
     for (let t = hkNextMidnight(min - 1); t <= max; t = hkNextMidnight(t)) days.push(t);
     const step = Math.ceil(days.length / 8);
@@ -53,7 +53,9 @@ function xTicks(min, max) {
     if ((h * 60 + m) % stepM === 0) values.push(t);
   }
   if (!values.length) values.push(max); // single point / tiny range: label the point itself
-  return { values, label: (v) => hkTime(new Date(v)) };
+  // A day-long axis ends on the next midnight: call it 24:00, not 00:00.
+  const label = (v) => (v === max && v !== min && hkTime(new Date(v)) === '00:00' ? '24:00' : hkTime(new Date(v)));
+  return { values, label };
 }
 
 /** Integer rank ticks on a "nice" step, always including the top of the range. */
@@ -68,13 +70,15 @@ function yTicks(min, max) {
 
 const todayBand = {
   id: 'todayBand',
-  beforeDatasetsDraw(chart, _a, { from }) {
+  beforeDatasetsDraw(chart, _a, { band }) {
+    if (!band) return;
     const { ctx, chartArea: a, scales: { x } } = chart;
-    const left = Math.max(a.left, x.getPixelForValue(from));
-    if (left >= a.right) return;
+    const left = Math.max(a.left, x.getPixelForValue(band[0]));
+    const right = Math.min(a.right, x.getPixelForValue(band[1]));
+    if (left >= right) return;
     ctx.save();
     ctx.fillStyle = PALETTE.band;
-    ctx.fillRect(left, a.top, a.right - left, a.bottom - a.top);
+    ctx.fillRect(left, a.top, right - left, a.bottom - a.top);
     ctx.restore();
   },
 };
@@ -109,13 +113,29 @@ const endLabels = {
 
 /**
  * Render the chart at `scale`x into a canvas of width*scale x height*scale.
- * snapshots: [{ ts, rated_rank, karma_rank }], sorted oldest first.
+ * spec: {
+ *   snapshots: [{ ts, rated_rank, karma_rank }], oldest first (at least one inside the range)
+ *   range: [min, max] ms for a fixed x axis, or null to fit the data
+ *   band:  [from, to] ms to shade (today), or null
+ *   resolution: ms; keep only the latest point per bucket of this size (smooths long ranges), or null
+ * }
  */
-export function renderChart(snapshots, now, width, height, scale = 2) {
-  const pts = collapse(snapshots.map((s) => ({ t: Date.parse(s.ts), rated: s.rated_rank, karma: s.karma_rank })));
-  let min = pts[0].t;
-  let max = pts.at(-1).t;
-  if (max === min) { min -= HOUR; max += HOUR; } // one point: put it in the middle
+export function renderChart({ snapshots, range = null, band = null, resolution = null }, width, height, scale = 2) {
+  let pts = collapse(snapshots.map((s) => ({ t: Date.parse(s.ts), rated: s.rated_rank, karma: s.karma_rank })));
+  let min, max;
+  if (range) {
+    [min, max] = range;
+    pts = pts.filter((p) => p.t >= min && p.t <= max);
+  } else {
+    min = pts[0].t;
+    max = pts.at(-1).t;
+    if (max === min) { min -= HOUR; max += HOUR; } // one point: put it in the middle
+  }
+  if (resolution) {
+    const buckets = new Map();
+    for (const p of pts) buckets.set(Math.floor((p.t - min) / resolution), p); // last one wins
+    pts = [...buckets.values()];
+  }
   const ranks = pts.flatMap((p) => [p.rated, p.karma]);
   const yMin = Math.max(1, Math.min(...ranks) - 2);
   const yMax = Math.max(...ranks) + 2;
@@ -132,7 +152,7 @@ export function renderChart(snapshots, now, width, height, scale = 2) {
     fill: false,
     pointRadius: pts.map((_, i) => (i === last ? 5 : 0)),
     pointBorderWidth: 0,
-    clip: false,
+    clip: { left: 0, right: 8, top: 8, bottom: 8 }, // let edge dots show whole; never draw left of the axis
   });
 
   const tickFont = { size: 13 };
@@ -146,7 +166,7 @@ export function renderChart(snapshots, now, width, height, scale = 2) {
       devicePixelRatio: scale,
       events: [],
       layout: { padding: { top: 10, right: 52, bottom: 0, left: 4 } }, // right: room for "#N" labels
-      plugins: { legend: { display: false }, tooltip: { enabled: false }, todayBand: { from: hkMidnight(now) } },
+      plugins: { legend: { display: false }, tooltip: { enabled: false }, todayBand: { band } },
       scales: {
         x: {
           type: 'linear', min, max, offset: false,
