@@ -1,26 +1,26 @@
 # jamwatch
 
-Tracks **Redshift Transit** (itch game id `5481927`) in the GitHub Game Off 2026 jam and keeps a
-daily digest message up to date on Discord.
+Tracks one entry's ranking in an itch.io game jam (set up for GitHub Game Off 2026) and keeps a
+daily digest message up to date on Discord. The game, jam and deadline are constants in `src/ranks.js`
+(`GAME_ID`, `GAME_TITLE`, `JAM_URL`, `VOTING_ENDS`); the day boundary is `TZ` in `src/time.js`.
 
 Every hour at :05 it:
 
-1. fetches `https://itch.io/jam/417834/entries.json`
-2. computes our **Most rated** rank (by `rating_count`) and **Karma** rank
+1. fetches the jam's `entries.json`
+2. computes the entry's **Most rated** rank (by `rating_count`) and **Karma** rank
    (`ln(1+coolness) - ln(1+rating_count)/ln(5)`), using competition rank (1 + number strictly better)
 3. appends a line to `data/snapshots.jsonl`
 4. renders a 2000×1250 "scoreboard card" PNG: header, three stat tiles with today's deltas, and the
    rank-history chart for the whole jam (today shaded)
-5. posts that image (no text, no embed) as a new Discord message on the first run of each Helsinki day,
+5. posts that image (no text, no embed) as a new Discord message on the first run of each local day,
    and edits that message on later runs, replacing the image
 
-If the fetch fails or our game is missing from the list, it logs the problem and exits without
+If the fetch fails or the game is missing from the list, it logs the problem and exits without
 writing anything or posting.
 
-**Voting ends Fri 1 Jan 2027, 23:37 Helsinki (21:37 UTC).** The timer has one extra run at 23:38 that
-records the final standings into that day's message. From 23:47 on, runs exit without fetching or posting;
-disable the timer at your leisure with `sudo systemctl disable --now jamwatch.timer`.
-The deadline is `VOTING_ENDS` in `src/ranks.js`.
+**Voting ends 2027-01-01 21:37 UTC.** The timer has one extra run a minute later that records the
+final standings into that day's message. From ten minutes after the deadline, runs exit without fetching
+or posting; disable the timer at your leisure with `sudo systemctl disable --now jamwatch.timer`.
 
 ## Setup
 
@@ -59,17 +59,17 @@ node src/jamwatch.js --fake-history  # card from made-up multi-day data; no fetc
 To re-render a past day's message (e.g. after a style change), from that day's snapshots only:
 
 ```sh
-node scripts/rerender-day.js 2026-12-02 <message_id> --dry-run   # writes data/rerender-2026-12-02.png
-node scripts/rerender-day.js 2026-12-02 <message_id>             # replaces that message's image
+node scripts/rerender-day.js <YYYY-MM-DD> <message_id> --dry-run   # writes data/rerender-<date>.png
+node scripts/rerender-day.js <YYYY-MM-DD> <message_id>             # replaces that message's image
 ```
 
 A dry run still appends a snapshot, the same as a real run. `--fake-history` touches nothing but
 `data/chart.png`.
 
-## systemd (runs as user `sami`)
+## systemd
 
-The unit files are in `systemd/`. Check `WorkingDirectory` and the node path in
-`jamwatch.service` first.
+The unit files are in `systemd/`. The service runs as a normal (non-root) user: set `User`, `Group`,
+`WorkingDirectory` and the node path in `jamwatch.service` for your machine first.
 
 ```sh
 sudo cp systemd/jamwatch.service systemd/jamwatch.timer /etc/systemd/system/
